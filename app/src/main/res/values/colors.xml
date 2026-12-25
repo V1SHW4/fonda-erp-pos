@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Brand Palette (matches Fonda logo: yellow + deep navy-black + crisp white) -->
+    <color name="fonda_yellow">#F9DC00</color>
+    <color name="fonda_yellow_dark">#E0C400</color>
+    <color name="fonda_yellow_soft">#FFF9CC</color>
+    <color name="fonda_black">#0B1220</color>
+    <color name="fonda_charcoal">#1F2937</color>
+    <color name="white">#FFFFFF</color>
+    <color name="surface_muted">#F8F9FA</color>
+    <color name="surface_card">#FFFFFF</color>
+    <color name="divider">#E5E7EB</color>
+    <color name="border_strong">#D1D5DB</color>
+    <color name="text_primary">#0B1220</color>
+    <color name="text_secondary">#4B5563</color>
+    <color name="text_hint">#9CA3AF</color>
+
+    <!-- Restrained semantic status colors -->
+    <color name="status_success">#166534</color>
+    <color name="status_success_bg">#DCFCE7</color>
+    <color name="status_warning">#92400E</color>
+    <color name="status_warning_bg">#FEF3C7</color>
+    <color name="status_danger">#991B1B</color>
+    <color name="status_danger_bg">#FEE2E2</color>
+    <color name="status_info">#1E40AF</color>
+    <color name="status_info_bg">#DBEAFE</color>
+</resources>

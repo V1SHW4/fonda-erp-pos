@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Fonda ERP</string>
+    <string name="brand_full_name">Fonda ERP Solutions</string>
+    <string name="developer_footer_line1">Developed by Fonda ERP Solutions</string>
+    <string name="developer_footer_line2">Contact: 077 079 6435</string>
+    <string name="welcome_title">Welcome to Fonda ERP Solutions</string>
+    <string name="welcome_subtitle">Configure your shop profile and app security to start selling offline with SQLite.</string>
+
+    <string name="nav_pos">POS</string>
+    <string name="nav_inventory">Inventory</string>
+    <string name="nav_purchases">Purchases</string>
+    <string name="nav_accounts">Accounts</string>
+    <string name="nav_more">More</string>
+</resources>
