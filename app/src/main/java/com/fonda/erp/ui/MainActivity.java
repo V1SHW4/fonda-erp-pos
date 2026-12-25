@@ -35,10 +35,10 @@ public class MainActivity extends AppCompatActivity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
+        root.setFitsSystemWindows(true);
+        root.setBackgroundColor(getColor(R.color.white));
 
         FrameLayout container = new FrameLayout(this);
-        container.setId(android.R.id.content);
-        // Use a dedicated container id via view.generateViewId()
         int containerId = android.view.View.generateViewId();
         container.setId(containerId);
         LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
@@ -55,6 +55,12 @@ public class MainActivity extends AppCompatActivity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         setContentView(root);
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
+            androidx.core.graphics.Insets bars = insets.getInsets(
+                    androidx.core.view.WindowInsetsCompat.Type.systemBars());
+            v.setPadding(bars.left, 0, bars.right, bars.bottom);
+            return insets;
+        });
 
         bottomNav.setOnItemSelectedListener(item -> {
             Fragment f = null;
