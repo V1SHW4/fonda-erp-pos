@@ -25,6 +25,7 @@ import com.fonda.erp.R;
 import com.fonda.erp.data.DatabaseHelper;
 import com.fonda.erp.model.BusinessProfile;
 import com.fonda.erp.pdf.PdfExporter;
+import com.fonda.erp.service.PosService;
 import com.fonda.erp.util.DateUtils;
 import com.fonda.erp.util.MoneyUtils;
 import java.io.File;
@@ -86,7 +87,7 @@ public class BusinessAnalyticsActivity extends AppCompatActivity {
         }
 
         dbHelper = FondaApp.get().getDb();
-        profile = dbHelper.getBusinessProfile();
+        profile = new PosService(dbHelper).loadProfile();
         currency = profile.currency != null ? profile.currency : "LKR";
         tzId = profile.timezone != null ? profile.timezone : "Asia/Colombo";
 

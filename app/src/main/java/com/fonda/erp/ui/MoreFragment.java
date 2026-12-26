@@ -20,6 +20,7 @@ import com.fonda.erp.FondaApp;
 import com.fonda.erp.R;
 import com.fonda.erp.model.BusinessProfile;
 import com.fonda.erp.printer.ReceiptFormatter;
+import com.fonda.erp.service.PosService;
 import com.fonda.erp.util.DateUtils;
 import java.util.Calendar;
 import java.util.Locale;
@@ -33,7 +34,7 @@ public class MoreFragment extends Fragment {
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
-        BusinessProfile profile = FondaApp.get().getDb().getBusinessProfile();
+        BusinessProfile profile = new PosService(FondaApp.get().getDb()).loadProfile();
         if (profile != null && profile.timezone != null) {
             tzId = profile.timezone;
         }
