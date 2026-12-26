@@ -380,10 +380,10 @@ public class BusinessAnalyticsActivity extends AppCompatActivity {
                 });
             }
         }
-        lastTotal = "Completed Sales (" + count + "): " + MoneyUtils.format(totalNet, currency)
-                + " | Discounts: " + MoneyUtils.format(totalDisc, currency);
-        tvSummaryPrimary.setText(MoneyUtils.format(totalNet, currency));
-        tvSummarySecondary.setText(count + " completed sales • Discounts: " + MoneyUtils.format(totalDisc, currency));
+        lastTotal = "Completed Sales (" + count + "): " + MoneyUtils.formatCurrency(totalNet, currency)
+                + " | Discounts: " + MoneyUtils.formatCurrency(totalDisc, currency);
+        tvSummaryPrimary.setText(MoneyUtils.formatCurrency(totalNet, currency));
+        tvSummarySecondary.setText(count + " completed sales • Discounts: " + MoneyUtils.formatCurrency(totalDisc, currency));
     }
 
     private void loadPnl(SQLiteDatabase db, long startMs, long endMs) {
@@ -428,14 +428,14 @@ public class BusinessAnalyticsActivity extends AppCompatActivity {
 
         long grossProfit = revenue - cogs;
         long netProfit = grossProfit - expenses;
-        lastTotal = "Revenue: " + MoneyUtils.format(revenue, currency)
-                + " | Gross Profit: " + MoneyUtils.format(grossProfit, currency)
-                + " | Net Profit: " + MoneyUtils.format(netProfit, currency);
+        lastTotal = "Revenue: " + MoneyUtils.formatCurrency(revenue, currency)
+                + " | Gross Profit: " + MoneyUtils.formatCurrency(grossProfit, currency)
+                + " | Net Profit: " + MoneyUtils.formatCurrency(netProfit, currency);
 
-        tvSummaryPrimary.setText(MoneyUtils.format(netProfit, currency));
-        tvSummarySecondary.setText("Revenue: " + MoneyUtils.format(revenue, currency)
-                + " • COGS: " + MoneyUtils.format(cogs, currency)
-                + " • Expenses: " + MoneyUtils.format(expenses, currency));
+        tvSummaryPrimary.setText(MoneyUtils.formatCurrency(netProfit, currency));
+        tvSummarySecondary.setText("Revenue: " + MoneyUtils.formatCurrency(revenue, currency)
+                + " • COGS: " + MoneyUtils.formatCurrency(cogs, currency)
+                + " • Expenses: " + MoneyUtils.formatCurrency(expenses, currency));
     }
 
     private void loadInventoryMovements(SQLiteDatabase db, long startMs, long endMs) {
@@ -498,9 +498,9 @@ public class BusinessAnalyticsActivity extends AppCompatActivity {
                 });
             }
         }
-        lastTotal = "Total Qty: " + MoneyUtils.formatQty(totalQty) + " | Total Revenue: " + MoneyUtils.format(totalSales, currency);
+        lastTotal = "Total Qty: " + MoneyUtils.formatQty(totalQty) + " | Total Revenue: " + MoneyUtils.formatCurrency(totalSales, currency);
         tvSummaryPrimary.setText(MoneyUtils.formatQty(totalQty) + " units sold");
-        tvSummarySecondary.setText(lastRows.size() + " distinct items • Revenue: " + MoneyUtils.format(totalSales, currency));
+        tvSummarySecondary.setText(lastRows.size() + " distinct items • Revenue: " + MoneyUtils.formatCurrency(totalSales, currency));
     }
 
     private void loadTotalBills(SQLiteDatabase db, long startMs, long endMs) {
@@ -529,9 +529,9 @@ public class BusinessAnalyticsActivity extends AppCompatActivity {
             }
         }
         long avg = completedBills > 0 ? completedSum / completedBills : 0;
-        lastTotal = "Total Bills: " + totalBills + " (Completed: " + completedBills + ") | Avg Bill: " + MoneyUtils.format(avg, currency);
+        lastTotal = "Total Bills: " + totalBills + " (Completed: " + completedBills + ") | Avg Bill: " + MoneyUtils.formatCurrency(avg, currency);
         tvSummaryPrimary.setText(totalBills + " Bills");
-        tvSummarySecondary.setText(completedBills + " completed • Avg: " + MoneyUtils.format(avg, currency));
+        tvSummarySecondary.setText(completedBills + " completed • Avg: " + MoneyUtils.formatCurrency(avg, currency));
     }
 
     private void loadTransactions(SQLiteDatabase db, long startMs, long endMs) {
@@ -553,8 +553,8 @@ public class BusinessAnalyticsActivity extends AppCompatActivity {
                 lastRows.add(new String[]{dt, inv, method, MoneyUtils.formatPlain(amt)});
             }
         }
-        lastTotal = "Total Transactions (" + lastRows.size() + "): " + MoneyUtils.format(totalAmt, currency);
-        tvSummaryPrimary.setText(MoneyUtils.format(totalAmt, currency));
+        lastTotal = "Total Transactions (" + lastRows.size() + "): " + MoneyUtils.formatCurrency(totalAmt, currency);
+        tvSummaryPrimary.setText(MoneyUtils.formatCurrency(totalAmt, currency));
         tvSummarySecondary.setText(lastRows.size() + " payment transactions in range");
     }
 
@@ -581,12 +581,12 @@ public class BusinessAnalyticsActivity extends AppCompatActivity {
         }
 
         long net = totalAssets - totalLiabilities;
-        lastTotal = "Assets: " + MoneyUtils.format(totalAssets, currency)
-                + " | Liabilities: " + MoneyUtils.format(totalLiabilities, currency)
-                + " | Net: " + MoneyUtils.format(net, currency);
-        tvSummaryPrimary.setText(MoneyUtils.format(net, currency));
-        tvSummarySecondary.setText("Assets: " + MoneyUtils.format(totalAssets, currency)
-                + " • Liabilities: " + MoneyUtils.format(totalLiabilities, currency));
+        lastTotal = "Assets: " + MoneyUtils.formatCurrency(totalAssets, currency)
+                + " | Liabilities: " + MoneyUtils.formatCurrency(totalLiabilities, currency)
+                + " | Net: " + MoneyUtils.formatCurrency(net, currency);
+        tvSummaryPrimary.setText(MoneyUtils.formatCurrency(net, currency));
+        tvSummarySecondary.setText("Assets: " + MoneyUtils.formatCurrency(totalAssets, currency)
+                + " • Liabilities: " + MoneyUtils.formatCurrency(totalLiabilities, currency));
     }
 
     private void renderTable() {
