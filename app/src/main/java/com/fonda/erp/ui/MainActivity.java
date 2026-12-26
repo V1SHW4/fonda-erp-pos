@@ -105,6 +105,7 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         FondaApp.get().getSession().touch();
+        com.fonda.erp.util.MonthlyLicenseGate.enforceIfLocked(this);
     }
 
     @Override

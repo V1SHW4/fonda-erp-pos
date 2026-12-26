@@ -14,6 +14,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import androidx.activity.result.ActivityResultLauncher;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
@@ -26,6 +27,8 @@ import com.fonda.erp.service.InventoryService;
 import com.fonda.erp.util.MoneyUtils;
 import com.fonda.erp.widget.NumericKeypadDialog;
 import com.fonda.erp.widget.PinAuthDialog;
+import com.journeyapps.barcodescanner.ScanContract;
+import com.journeyapps.barcodescanner.ScanOptions;
 import java.util.List;
 
 /** Product master, batch/expiry indicators, stock adjustments (PIN-protected). */
@@ -34,6 +37,15 @@ public class InventoryFragment extends Fragment {
     private InventoryService service;
     private LinearLayout llList;
     private String currency;
+    private EditText pendingBarcodeField;
+
+    private final ActivityResultLauncher<ScanOptions> barcodeLauncher =
+            registerForActivityResult(new ScanContract(), result -> {
+                if (result.getContents() != null && pendingBarcodeField != null) {
+                    pendingBarcodeField.setText(result.getContents().trim());
+                    Toast.makeText(requireContext(), "Scanned: " + result.getContents().trim(), Toast.LENGTH_SHORT).show();
+                }
+            });
 
     @Nullable
     @Override
@@ -123,7 +135,27 @@ public class InventoryFragment extends Fragment {
 
         EditText etSku = field(form, "SKU / Item Code *");
         EditText etName = field(form, "Product Name *");
-        EditText etBarcode = field(form, "Barcode (Optional)");
+        LinearLayout barcodeRow = new LinearLayout(requireContext());
+        barcodeRow.setOrientation(LinearLayout.HORIZONTAL);
+        EditText etBarcode = new EditText(requireContext());
+        etBarcode.setHint("Barcode (Scan or type)");
+        barcodeRow.addView(etBarcode, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button btnScanBarcode = new Button(requireContext());
+        btnScanBarcode.setText("Scan");
+        btnScanBarcode.setAllCaps(false);
+        btnScanBarcode.setTypeface(null, Typeface.BOLD);
+        btnScanBarcode.setBackgroundColor(requireContext().getColor(R.color.fonda_yellow));
+        btnScanBarcode.setTextColor(requireContext().getColor(R.color.fonda_black));
+        btnScanBarcode.setOnClickListener(v -> {
+            pendingBarcodeField = etBarcode;
+            ScanOptions opts = new ScanOptions();
+            opts.setPrompt("Scan product barcode");
+            opts.setBeepEnabled(true);
+            opts.setOrientationLocked(true);
+            barcodeLauncher.launch(opts);
+        });
+        barcodeRow.addView(btnScanBarcode);
+        form.addView(barcodeRow);
         EditText etUnit = field(form, "Unit (pcs, kg, l, box)");
         etUnit.setText("pcs");
         EditText etCost = field(form, "Purchase Cost (e.g. 100.00)");
