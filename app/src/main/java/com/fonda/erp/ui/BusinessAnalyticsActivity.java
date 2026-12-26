@@ -1,0 +1,669 @@
+package com.fonda.erp.ui;
+
+import android.app.DatePickerDialog;
+import android.content.Intent;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.FileProvider;
+import com.fonda.erp.FondaApp;
+import com.fonda.erp.R;
+import com.fonda.erp.data.DatabaseHelper;
+import com.fonda.erp.model.BusinessProfile;
+import com.fonda.erp.pdf.PdfExporter;
+import com.fonda.erp.util.DateUtils;
+import com.fonda.erp.util.MoneyUtils;
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Business Analytics hub inside More -> Business Analytics.
+ * Provides 7 dedicated sections:
+ * 1. Sales
+ * 2. PNL (Profit & Loss)
+ * 3. Inventory Movements (stock ins and outs with sales)
+ * 4. Sold Items & Quantities
+ * 5. Total Bills
+ * 6. Transactions
+ * 7. Final Balances
+ * Each section supports date range filtering and PDF export.
+ */
+public class BusinessAnalyticsActivity extends AppCompatActivity {
+
+    public static final String EXTRA_FROM_DATE = "extra_from_date";
+    public static final String EXTRA_TO_DATE = "extra_to_date";
+
+    private static final String[] SECTIONS = {
+            "Sales",
+            "PNL",
+            "Inventory Movements",
+            "Sold Items & Quantities",
+            "Total Bills",
+            "Transactions",
+            "Final Balances"
+    };
+
+    private DatabaseHelper dbHelper;
+    private BusinessProfile profile;
+    private String currency = "LKR";
+    private String tzId = "Asia/Colombo";
+
+    private String fromDate;
+    private String toDate;
+    private int activeSection = 0;
+
+    private TextView tvFromDate, tvToDate, tvSectionTitle, tvSummaryPrimary, tvSummarySecondary;
+    private LinearLayout llTabs, llTableContainer;
+
+    private String lastTitle = "";
+    private String[] lastHeaders = new String[0];
+    private final List<String[]> lastRows = new ArrayList<>();
+    private String lastTotal = "";
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        if (getSupportActionBar() != null) {
+            getSupportActionBar().setTitle("Business Analytics");
+            getSupportActionBar().setDisplayHomeAsUpEnabled(true);
+        }
+
+        dbHelper = FondaApp.get().getDb();
+        profile = dbHelper.getBusinessProfile();
+        currency = profile.currency != null ? profile.currency : "LKR";
+        tzId = profile.timezone != null ? profile.timezone : "Asia/Colombo";
+
+        String intentFrom = getIntent().getStringExtra(EXTRA_FROM_DATE);
+        String intentTo = getIntent().getStringExtra(EXTRA_TO_DATE);
+        fromDate = (intentFrom != null && !intentFrom.isEmpty()) ? intentFrom : DateUtils.startOfMonth(tzId);
+        toDate = (intentTo != null && !intentTo.isEmpty()) ? intentTo : DateUtils.todayDate(tzId);
+
+        buildUi();
+        selectSection(0);
+    }
+
+    @Override
+    public boolean onSupportNavigateUp() {
+        finish();
+        return true;
+    }
+
+    private void buildUi() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(getColor(R.color.surface_muted));
+
+        // Top Date Range Card
+        LinearLayout dateCard = new LinearLayout(this);
+        dateCard.setOrientation(LinearLayout.VERTICAL);
+        dateCard.setBackgroundColor(Color.WHITE);
+        dateCard.setPadding(24, 20, 24, 16);
+        dateCard.setElevation(4f);
+
+        TextView tvDateLabel = new TextView(this);
+        tvDateLabel.setText("DATE RANGE");
+        tvDateLabel.setTextSize(11f);
+        tvDateLabel.setTypeface(null, Typeface.BOLD);
+        tvDateLabel.setTextColor(getColor(R.color.text_secondary));
+        dateCard.addView(tvDateLabel);
+
+        LinearLayout dateRow = new LinearLayout(this);
+        dateRow.setOrientation(LinearLayout.HORIZONTAL);
+        dateRow.setGravity(Gravity.CENTER_VERTICAL);
+        dateRow.setPadding(0, 8, 0, 8);
+
+        tvFromDate = makeDatePill(fromDate, v -> pickDate(true));
+        tvToDate = makeDatePill(toDate, v -> pickDate(false));
+
+        TextView tvArrow = new TextView(this);
+        tvArrow.setText("  →  ");
+        tvArrow.setTextSize(14f);
+        tvArrow.setTextColor(getColor(R.color.text_secondary));
+
+        dateRow.addView(tvFromDate, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        dateRow.addView(tvArrow);
+        dateRow.addView(tvToDate, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        dateCard.addView(dateRow);
+
+        // Quick preset pills
+        LinearLayout presetRow = new LinearLayout(this);
+        presetRow.setOrientation(LinearLayout.HORIZONTAL);
+        presetRow.setPadding(0, 4, 0, 4);
+        presetRow.addView(makePresetBtn("Today", () -> {
+            String today = DateUtils.todayDate(tzId);
+            setRange(today, today);
+        }));
+        presetRow.addView(makePresetBtn("7 Days", () -> setRange(DateUtils.daysAgoDate(6, tzId), DateUtils.todayDate(tzId))));
+        presetRow.addView(makePresetBtn("This Month", () -> setRange(DateUtils.startOfMonth(tzId), DateUtils.todayDate(tzId))));
+        dateCard.addView(presetRow);
+
+        root.addView(dateCard);
+
+        // Horizontal Section Tabs
+        HorizontalScrollView tabScroll = new HorizontalScrollView(this);
+        tabScroll.setHorizontalScrollBarEnabled(false);
+        tabScroll.setBackgroundColor(Color.WHITE);
+        tabScroll.setPadding(16, 8, 16, 12);
+
+        llTabs = new LinearLayout(this);
+        llTabs.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < SECTIONS.length; i++) {
+            final int idx = i;
+            TextView tab = new TextView(this);
+            tab.setText(SECTIONS[i]);
+            tab.setTextSize(13f);
+            tab.setTypeface(null, Typeface.BOLD);
+            tab.setPadding(24, 14, 24, 14);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.rightMargin = 10;
+            tab.setOnClickListener(v -> selectSection(idx));
+            llTabs.addView(tab, lp);
+        }
+        tabScroll.addView(llTabs);
+        root.addView(tabScroll);
+
+        // Main Content ScrollView
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(20, 20, 20, 32);
+
+        // Summary + PDF Export Card
+        LinearLayout summaryCard = new LinearLayout(this);
+        summaryCard.setOrientation(LinearLayout.VERTICAL);
+        summaryCard.setBackground(makeRoundedBg(Color.WHITE, 20, getColor(R.color.divider)));
+        summaryCard.setPadding(24, 20, 24, 20);
+        LinearLayout.LayoutParams sumLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sumLp.bottomMargin = 16;
+
+        LinearLayout titleRow = new LinearLayout(this);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        tvSectionTitle = new TextView(this);
+        tvSectionTitle.setTextSize(18f);
+        tvSectionTitle.setTypeface(null, Typeface.BOLD);
+        tvSectionTitle.setTextColor(getColor(R.color.fonda_black));
+        titleRow.addView(tvSectionTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        Button btnPdf = new Button(this);
+        btnPdf.setText("Export PDF");
+        btnPdf.setTextSize(12f);
+        btnPdf.setTypeface(null, Typeface.BOLD);
+        btnPdf.setTextColor(getColor(R.color.fonda_black));
+        btnPdf.setBackground(makeRoundedBg(getColor(R.color.fonda_yellow), 16, getColor(R.color.fonda_yellow_dark)));
+        btnPdf.setPadding(24, 8, 24, 8);
+        btnPdf.setOnClickListener(v -> exportCurrentPdf());
+        titleRow.addView(btnPdf);
+        summaryCard.addView(titleRow);
+
+        tvSummaryPrimary = new TextView(this);
+        tvSummaryPrimary.setTextSize(22f);
+        tvSummaryPrimary.setTypeface(null, Typeface.BOLD);
+        tvSummaryPrimary.setTextColor(getColor(R.color.fonda_black));
+        tvSummaryPrimary.setPadding(0, 12, 0, 4);
+        summaryCard.addView(tvSummaryPrimary);
+
+        tvSummarySecondary = new TextView(this);
+        tvSummarySecondary.setTextSize(13f);
+        tvSummarySecondary.setTextColor(getColor(R.color.text_secondary));
+        summaryCard.addView(tvSummarySecondary);
+
+        content.addView(summaryCard, sumLp);
+
+        // Data Table Card
+        llTableContainer = new LinearLayout(this);
+        llTableContainer.setOrientation(LinearLayout.VERTICAL);
+        llTableContainer.setBackground(makeRoundedBg(Color.WHITE, 20, getColor(R.color.divider)));
+        llTableContainer.setPadding(20, 16, 20, 16);
+        content.addView(llTableContainer);
+
+        scroll.addView(content);
+        root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        setContentView(root);
+    }
+
+    private TextView makeDatePill(String text, View.OnClickListener listener) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextSize(14f);
+        tv.setTypeface(null, Typeface.BOLD);
+        tv.setTextColor(getColor(R.color.fonda_black));
+        tv.setGravity(Gravity.CENTER);
+        tv.setPadding(16, 14, 16, 14);
+        tv.setBackground(makeRoundedBg(getColor(R.color.surface_muted), 14, getColor(R.color.border_strong)));
+        tv.setOnClickListener(listener);
+        return tv;
+    }
+
+    private TextView makePresetBtn(String label, Runnable action) {
+        TextView tv = new TextView(this);
+        tv.setText(label);
+        tv.setTextSize(12f);
+        tv.setTypeface(null, Typeface.BOLD);
+        tv.setTextColor(getColor(R.color.fonda_charcoal));
+        tv.setPadding(18, 8, 18, 8);
+        tv.setBackground(makeRoundedBg(getColor(R.color.fonda_yellow_soft), 12, getColor(R.color.fonda_yellow_dark)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.rightMargin = 10;
+        tv.setLayoutParams(lp);
+        tv.setOnClickListener(v -> action.run());
+        return tv;
+    }
+
+    private void pickDate(boolean isFrom) {
+        String current = isFrom ? fromDate : toDate;
+        String[] parts = current.split("-");
+        int y = parts.length == 3 ? Integer.parseInt(parts[0]) : Calendar.getInstance().get(Calendar.YEAR);
+        int m = parts.length == 3 ? Integer.parseInt(parts[1]) - 1 : Calendar.getInstance().get(Calendar.MONTH);
+        int d = parts.length == 3 ? Integer.parseInt(parts[2]) : Calendar.getInstance().get(Calendar.DAY_OF_MONTH);
+
+        new DatePickerDialog(this, (view, year, month, dayOfMonth) -> {
+            String picked = String.format(Locale.US, "%04d-%02d-%02d", year, month + 1, dayOfMonth);
+            if (isFrom) {
+                fromDate = picked;
+                tvFromDate.setText(fromDate);
+            } else {
+                toDate = picked;
+                tvToDate.setText(toDate);
+            }
+            loadActiveSection();
+        }, y, m, d).show();
+    }
+
+    private void setRange(String from, String to) {
+        fromDate = from;
+        toDate = to;
+        tvFromDate.setText(fromDate);
+        tvToDate.setText(toDate);
+        loadActiveSection();
+    }
+
+    private void selectSection(int index) {
+        activeSection = index;
+        for (int i = 0; i < llTabs.getChildCount(); i++) {
+            TextView tab = (TextView) llTabs.getChildAt(i);
+            if (i == activeSection) {
+                tab.setBackground(makeRoundedBg(getColor(R.color.fonda_black), 16, getColor(R.color.fonda_black)));
+                tab.setTextColor(getColor(R.color.fonda_yellow));
+            } else {
+                tab.setBackground(makeRoundedBg(getColor(R.color.surface_muted), 16, getColor(R.color.divider)));
+                tab.setTextColor(getColor(R.color.text_secondary));
+            }
+        }
+        loadActiveSection();
+    }
+
+    private void loadActiveSection() {
+        lastRows.clear();
+        llTableContainer.removeAllViews();
+        long startMs = DateUtils.startOfDayMs(fromDate, tzId);
+        long endMs = DateUtils.endOfDayMs(toDate, tzId);
+        SQLiteDatabase db = dbHelper.getReadableDatabase();
+
+        tvSectionTitle.setText(SECTIONS[activeSection]);
+
+        switch (activeSection) {
+            case 0:
+                loadSales(db, startMs, endMs);
+                break;
+            case 1:
+                loadPnl(db, startMs, endMs);
+                break;
+            case 2:
+                loadInventoryMovements(db, startMs, endMs);
+                break;
+            case 3:
+                loadSoldItems(db, startMs, endMs);
+                break;
+            case 4:
+                loadTotalBills(db, startMs, endMs);
+                break;
+            case 5:
+                loadTransactions(db, startMs, endMs);
+                break;
+            case 6:
+                loadFinalBalances(db);
+                break;
+        }
+        renderTable();
+    }
+
+    private void loadSales(SQLiteDatabase db, long startMs, long endMs) {
+        lastTitle = "Sales Report (" + fromDate + " to " + toDate + ")";
+        lastHeaders = new String[]{"Invoice", "Date", "Status", "Subtotal", "Discount", "Total"};
+        long totalNet = 0;
+        long totalDisc = 0;
+        int count = 0;
+
+        try (Cursor c = db.rawQuery(
+                "SELECT invoice_no, sale_time, status, subtotal_cents, discount_cents, total_cents " +
+                        "FROM sales WHERE sale_time BETWEEN ? AND ? ORDER BY sale_time DESC",
+                new String[]{String.valueOf(startMs), String.valueOf(endMs)})) {
+            while (c.moveToNext()) {
+                String inv = c.getString(0);
+                String dt = DateUtils.formatDateTime(c.getLong(1), tzId);
+                String st = c.getString(2);
+                long sub = c.getLong(3);
+                long disc = c.getLong(4);
+                long tot = c.getLong(5);
+                if ("COMPLETED".equalsIgnoreCase(st)) {
+                    totalNet += tot;
+                    totalDisc += disc;
+                    count++;
+                }
+                lastRows.add(new String[]{
+                        inv, dt, st,
+                        MoneyUtils.formatPlain(sub),
+                        MoneyUtils.formatPlain(disc),
+                        MoneyUtils.formatPlain(tot)
+                });
+            }
+        }
+        lastTotal = "Completed Sales (" + count + "): " + MoneyUtils.format(totalNet, currency)
+                + " | Discounts: " + MoneyUtils.format(totalDisc, currency);
+        tvSummaryPrimary.setText(MoneyUtils.format(totalNet, currency));
+        tvSummarySecondary.setText(count + " completed sales • Discounts: " + MoneyUtils.format(totalDisc, currency));
+    }
+
+    private void loadPnl(SQLiteDatabase db, long startMs, long endMs) {
+        lastTitle = "Profit & Loss (" + fromDate + " to " + toDate + ")";
+        lastHeaders = new String[]{"Category", "Account / Metric", "Amount (" + currency + ")"};
+
+        long revenue = 0;
+        long cogs = 0;
+        long expenses = 0;
+
+        try (Cursor c = db.rawQuery(
+                "SELECT a.type, a.name, COALESCE(SUM(jl.credit_cents - jl.debit_cents), 0) AS net_cr, " +
+                        "COALESCE(SUM(jl.debit_cents - jl.credit_cents), 0) AS net_dr " +
+                        "FROM journal_lines jl " +
+                        "JOIN journal_entries je ON jl.journal_id = je.id " +
+                        "JOIN accounts a ON jl.account_id = a.id " +
+                        "WHERE je.entry_time BETWEEN ? AND ? AND a.type IN ('REVENUE','INCOME','COGS','EXPENSE') " +
+                        "GROUP BY a.id, a.type, a.name ORDER BY a.type, a.name",
+                new String[]{String.valueOf(startMs), String.valueOf(endMs)})) {
+            while (c.moveToNext()) {
+                String type = c.getString(0);
+                String name = c.getString(1);
+                long netCr = c.getLong(2);
+                long netDr = c.getLong(3);
+                long amt = ("REVENUE".equals(type) || "INCOME".equals(type)) ? netCr : netDr;
+                if ("REVENUE".equals(type) || "INCOME".equals(type)) revenue += amt;
+                else if ("COGS".equals(type)) cogs += amt;
+                else expenses += amt;
+                lastRows.add(new String[]{type, name, MoneyUtils.formatPlain(amt)});
+            }
+        }
+
+        // Fallback if no journal entries yet: compute from sales
+        if (lastRows.isEmpty()) {
+            try (Cursor c = db.rawQuery(
+                    "SELECT COALESCE(SUM(total_cents), 0) FROM sales WHERE status='COMPLETED' AND sale_time BETWEEN ? AND ?",
+                    new String[]{String.valueOf(startMs), String.valueOf(endMs)})) {
+                if (c.moveToFirst()) revenue = c.getLong(0);
+            }
+            lastRows.add(new String[]{"REVENUE", "POS Sales Revenue", MoneyUtils.formatPlain(revenue)});
+        }
+
+        long grossProfit = revenue - cogs;
+        long netProfit = grossProfit - expenses;
+        lastTotal = "Revenue: " + MoneyUtils.format(revenue, currency)
+                + " | Gross Profit: " + MoneyUtils.format(grossProfit, currency)
+                + " | Net Profit: " + MoneyUtils.format(netProfit, currency);
+
+        tvSummaryPrimary.setText(MoneyUtils.format(netProfit, currency));
+        tvSummarySecondary.setText("Revenue: " + MoneyUtils.format(revenue, currency)
+                + " • COGS: " + MoneyUtils.format(cogs, currency)
+                + " • Expenses: " + MoneyUtils.format(expenses, currency));
+    }
+
+    private void loadInventoryMovements(SQLiteDatabase db, long startMs, long endMs) {
+        lastTitle = "Inventory Movements (" + fromDate + " to " + toDate + ")";
+        lastHeaders = new String[]{"Date", "Product", "Type", "Qty Delta", "Unit Cost", "Reason"};
+        long totalIn = 0;
+        long totalOut = 0;
+
+        try (Cursor c = db.rawQuery(
+                "SELECT sm.created_at, p.name, sm.movement_type, sm.qty_delta_milli, sm.unit_cost_cents, COALESCE(sm.reason,'') " +
+                        "FROM stock_movements sm JOIN products p ON sm.product_id = p.id " +
+                        "WHERE sm.created_at BETWEEN ? AND ? ORDER BY sm.created_at DESC",
+                new String[]{String.valueOf(startMs), String.valueOf(endMs)})) {
+            while (c.moveToNext()) {
+                String dt = DateUtils.formatDateTime(c.getLong(0), tzId);
+                String prod = c.getString(1);
+                String type = c.getString(2);
+                long delta = c.getLong(3);
+                long cost = c.getLong(4);
+                String reason = c.getString(5);
+                if (delta >= 0) totalIn += delta;
+                else totalOut += Math.abs(delta);
+                lastRows.add(new String[]{
+                        dt, prod, type,
+                        (delta >= 0 ? "+" : "") + MoneyUtils.formatQty(delta),
+                        MoneyUtils.formatPlain(cost),
+                        reason
+                });
+            }
+        }
+        lastTotal = "Stock In: +" + MoneyUtils.formatQty(totalIn) + " | Stock Out: -" + MoneyUtils.formatQty(totalOut);
+        tvSummaryPrimary.setText("+" + MoneyUtils.formatQty(totalIn) + " / -" + MoneyUtils.formatQty(totalOut));
+        tvSummarySecondary.setText(lastRows.size() + " stock movements (ins, outs & sales)");
+    }
+
+    private void loadSoldItems(SQLiteDatabase db, long startMs, long endMs) {
+        lastTitle = "Sold Items & Quantities (" + fromDate + " to " + toDate + ")";
+        lastHeaders = new String[]{"SKU", "Item Name", "Unit", "Qty Sold", "Total (" + currency + ")"};
+        long totalQty = 0;
+        long totalSales = 0;
+
+        try (Cursor c = db.rawQuery(
+                "SELECT p.sku, sl.item_name, p.unit, COALESCE(SUM(sl.qty_milli),0) AS q, COALESCE(SUM(sl.line_total_cents),0) AS t " +
+                        "FROM sale_lines sl " +
+                        "JOIN sales s ON sl.sale_id = s.id " +
+                        "LEFT JOIN products p ON sl.product_id = p.id " +
+                        "WHERE s.status='COMPLETED' AND s.sale_time BETWEEN ? AND ? " +
+                        "GROUP BY sl.product_id, sl.item_name, p.sku, p.unit ORDER BY q DESC",
+                new String[]{String.valueOf(startMs), String.valueOf(endMs)})) {
+            while (c.moveToNext()) {
+                String sku = c.getString(0) != null ? c.getString(0) : "-";
+                String name = c.getString(1);
+                String unit = c.getString(2) != null ? c.getString(2) : "pcs";
+                long qty = c.getLong(3);
+                long tot = c.getLong(4);
+                totalQty += qty;
+                totalSales += tot;
+                lastRows.add(new String[]{
+                        sku, name, unit, MoneyUtils.formatQty(qty), MoneyUtils.formatPlain(tot)
+                });
+            }
+        }
+        lastTotal = "Total Qty: " + MoneyUtils.formatQty(totalQty) + " | Total Revenue: " + MoneyUtils.format(totalSales, currency);
+        tvSummaryPrimary.setText(MoneyUtils.formatQty(totalQty) + " units sold");
+        tvSummarySecondary.setText(lastRows.size() + " distinct items • Revenue: " + MoneyUtils.format(totalSales, currency));
+    }
+
+    private void loadTotalBills(SQLiteDatabase db, long startMs, long endMs) {
+        lastTitle = "Total Bills (" + fromDate + " to " + toDate + ")";
+        lastHeaders = new String[]{"Invoice #", "Date", "Payment", "Status", "Total (" + currency + ")"};
+        int totalBills = 0;
+        int completedBills = 0;
+        long completedSum = 0;
+
+        try (Cursor c = db.rawQuery(
+                "SELECT invoice_no, sale_time, payment_status, status, total_cents " +
+                        "FROM sales WHERE sale_time BETWEEN ? AND ? ORDER BY sale_time DESC",
+                new String[]{String.valueOf(startMs), String.valueOf(endMs)})) {
+            while (c.moveToNext()) {
+                totalBills++;
+                String inv = c.getString(0);
+                String dt = DateUtils.formatDateTime(c.getLong(1), tzId);
+                String pay = c.getString(2);
+                String st = c.getString(3);
+                long tot = c.getLong(4);
+                if ("COMPLETED".equalsIgnoreCase(st)) {
+                    completedBills++;
+                    completedSum += tot;
+                }
+                lastRows.add(new String[]{inv, dt, pay, st, MoneyUtils.formatPlain(tot)});
+            }
+        }
+        long avg = completedBills > 0 ? completedSum / completedBills : 0;
+        lastTotal = "Total Bills: " + totalBills + " (Completed: " + completedBills + ") | Avg Bill: " + MoneyUtils.format(avg, currency);
+        tvSummaryPrimary.setText(totalBills + " Bills");
+        tvSummarySecondary.setText(completedBills + " completed • Avg: " + MoneyUtils.format(avg, currency));
+    }
+
+    private void loadTransactions(SQLiteDatabase db, long startMs, long endMs) {
+        lastTitle = "Transactions (" + fromDate + " to " + toDate + ")";
+        lastHeaders = new String[]{"Date", "Invoice / Ref", "Method", "Amount (" + currency + ")"};
+        long totalAmt = 0;
+
+        try (Cursor c = db.rawQuery(
+                "SELECT sp.paid_at, s.invoice_no, sp.method, sp.amount_cents " +
+                        "FROM sale_payments sp JOIN sales s ON sp.sale_id = s.id " +
+                        "WHERE sp.paid_at BETWEEN ? AND ? ORDER BY sp.paid_at DESC",
+                new String[]{String.valueOf(startMs), String.valueOf(endMs)})) {
+            while (c.moveToNext()) {
+                String dt = DateUtils.formatDateTime(c.getLong(0), tzId);
+                String inv = c.getString(1);
+                String method = c.getString(2);
+                long amt = c.getLong(3);
+                totalAmt += amt;
+                lastRows.add(new String[]{dt, inv, method, MoneyUtils.formatPlain(amt)});
+            }
+        }
+        lastTotal = "Total Transactions (" + lastRows.size() + "): " + MoneyUtils.format(totalAmt, currency);
+        tvSummaryPrimary.setText(MoneyUtils.format(totalAmt, currency));
+        tvSummarySecondary.setText(lastRows.size() + " payment transactions in range");
+    }
+
+    private void loadFinalBalances(SQLiteDatabase db) {
+        lastTitle = "Final Balances (As of " + toDate + ")";
+        lastHeaders = new String[]{"Account / Entity", "Type", "Balance (" + currency + ")"};
+        long totalAssets = 0;
+        long totalLiabilities = 0;
+
+        try (Cursor c = db.rawQuery(
+                "SELECT a.name, a.type, " +
+                        "COALESCE(SUM(jl.debit_cents - jl.credit_cents), 0) AS dr_bal " +
+                        "FROM accounts a LEFT JOIN journal_lines jl ON a.id = jl.account_id " +
+                        "GROUP BY a.id, a.name, a.type ORDER BY a.type, a.name", null)) {
+            while (c.moveToNext()) {
+                String name = c.getString(0);
+                String type = c.getString(1);
+                long drBal = c.getLong(2);
+                long displayBal = ("LIABILITY".equals(type) || "EQUITY".equals(type) || "REVENUE".equals(type)) ? -drBal : drBal;
+                if ("ASSET".equals(type)) totalAssets += displayBal;
+                if ("LIABILITY".equals(type)) totalLiabilities += displayBal;
+                lastRows.add(new String[]{name, type, MoneyUtils.formatPlain(displayBal)});
+            }
+        }
+
+        long net = totalAssets - totalLiabilities;
+        lastTotal = "Assets: " + MoneyUtils.format(totalAssets, currency)
+                + " | Liabilities: " + MoneyUtils.format(totalLiabilities, currency)
+                + " | Net: " + MoneyUtils.format(net, currency);
+        tvSummaryPrimary.setText(MoneyUtils.format(net, currency));
+        tvSummarySecondary.setText("Assets: " + MoneyUtils.format(totalAssets, currency)
+                + " • Liabilities: " + MoneyUtils.format(totalLiabilities, currency));
+    }
+
+    private void renderTable() {
+        // Header row
+        LinearLayout headerRow = new LinearLayout(this);
+        headerRow.setOrientation(LinearLayout.HORIZONTAL);
+        headerRow.setBackgroundColor(getColor(R.color.fonda_black));
+        headerRow.setPadding(12, 12, 12, 12);
+        for (String h : lastHeaders) {
+            TextView tv = new TextView(this);
+            tv.setText(h);
+            tv.setTextSize(11f);
+            tv.setTypeface(null, Typeface.BOLD);
+            tv.setTextColor(Color.WHITE);
+            headerRow.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        llTableContainer.addView(headerRow);
+
+        if (lastRows.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText("No records found for this date range.");
+            empty.setTextSize(13f);
+            empty.setTextColor(getColor(R.color.text_hint));
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(16, 32, 16, 32);
+            llTableContainer.addView(empty);
+            return;
+        }
+
+        int limit = Math.min(lastRows.size(), 100);
+        for (int i = 0; i < limit; i++) {
+            String[] row = lastRows.get(i);
+            LinearLayout r = new LinearLayout(this);
+            r.setOrientation(LinearLayout.HORIZONTAL);
+            r.setBackgroundColor(i % 2 == 0 ? Color.WHITE : getColor(R.color.surface_muted));
+            r.setPadding(12, 10, 12, 10);
+            for (String cell : row) {
+                TextView tv = new TextView(this);
+                tv.setText(cell);
+                tv.setTextSize(11f);
+                tv.setTextColor(getColor(R.color.fonda_black));
+                r.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            }
+            llTableContainer.addView(r);
+        }
+        if (lastRows.size() > limit) {
+            TextView more = new TextView(this);
+            more.setText("Showing " + limit + " of " + lastRows.size() + " rows (all rows included in PDF export).");
+            more.setTextSize(11f);
+            more.setTextColor(getColor(R.color.text_secondary));
+            more.setPadding(12, 12, 12, 4);
+            llTableContainer.addView(more);
+        }
+    }
+
+    private void exportCurrentPdf() {
+        try {
+            File pdf = PdfExporter.exportTableReport(
+                    this, profile, lastTitle,
+                    "Range: " + fromDate + " to " + toDate,
+                    lastHeaders, lastRows, lastTotal);
+            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", pdf);
+            Intent share = new Intent(Intent.ACTION_SEND);
+            share.setType("application/pdf");
+            share.putExtra(Intent.EXTRA_STREAM, uri);
+            share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(share, "Share " + SECTIONS[activeSection] + " PDF"));
+        } catch (Exception e) {
+            Toast.makeText(this, "PDF export failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private GradientDrawable makeRoundedBg(int fillColor, int radiusPx, int strokeColor) {
+        GradientDrawable gd = new GradientDrawable();
+        gd.setColor(fillColor);
+        gd.setCornerRadius(radiusPx);
+        gd.setStroke(2, strokeColor);
+        return gd;
+    }
+}

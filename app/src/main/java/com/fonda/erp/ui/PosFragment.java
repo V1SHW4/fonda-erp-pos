@@ -75,17 +75,18 @@ public class PosFragment extends Fragment {
 
         swipe = new SwipeRefreshLayout(requireContext());
         ScrollView scroll = new ScrollView(requireContext());
-        scroll.setBackgroundColor(Color.WHITE);
+        scroll.setBackgroundColor(requireContext().getColor(R.color.surface_muted));
         LinearLayout root = new LinearLayout(requireContext());
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(24, 16, 24, 24);
+        root.setPadding(24, 18, 24, 24);
 
         // Header status strip (printer status + held bills count + refresh)
         LinearLayout header = new LinearLayout(requireContext());
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(16, 12, 16, 12);
+        header.setPadding(20, 14, 20, 14);
         header.setBackgroundResource(R.drawable.bg_yellow_badge);
+        header.setElevation(4f);
 
         tvStatus = new TextView(requireContext());
         tvStatus.setTextSize(12f);
